@@ -1,10 +1,10 @@
-use std::{convert::Infallible, ffi::CString, io::Result, os::unix::ffi::OsStrExt};
+use std::{convert::Infallible, ffi::CString, io::Result, os::unix::ffi::OsStrExt, path::Path};
 
-use crate::{constant::EXIT_INTERNAL_FAILURE, sandbox::Sandbox};
+use crate::{constant::EXIT_INTERNAL_FAILURE, mount, sandbox::Sandbox};
 use nix::{
     errno::Errno,
     libc::_exit,
-    sched::CloneFlags,
+    sched::{CloneFlags, unshare},
     sys::wait::{WaitStatus, waitpid},
     unistd::{ForkResult, Pid, execve, fork},
 };
@@ -27,6 +27,11 @@ impl Sandbox {
             args.push(CString::new(arg.as_bytes())?);
         }
         let env: Vec<CString> = Vec::new();
+
+        unshare(CloneFlags::CLONE_NEWNS)?;
+
+        mount::setup_mount()?;
+
         // TODO: Drop capabilities before execve. Upstream bwrap drops all of them
         // by default (unless --cap-add is given), but here the program keeps every
         // capability in the new user namespace when mapped to uid 0 (e.g. --uid 0),
