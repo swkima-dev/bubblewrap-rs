@@ -1,4 +1,4 @@
-use std::{convert::Infallible, ffi::CString, io::Result, os::unix::ffi::OsStrExt, path::Path};
+use std::{convert::Infallible, ffi::CString, io::Result, os::unix::ffi::OsStrExt};
 
 use crate::{constant::EXIT_INTERNAL_FAILURE, mount, sandbox::Sandbox};
 use nix::{
@@ -30,7 +30,7 @@ impl Sandbox {
 
         unshare(CloneFlags::CLONE_NEWNS)?;
 
-        mount::setup_mount()?;
+        mount::setup_mount(&self.config.mounts)?;
 
         // TODO: Drop capabilities before execve. Upstream bwrap drops all of them
         // by default (unless --cap-add is given), but here the program keeps every
