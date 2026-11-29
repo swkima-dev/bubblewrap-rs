@@ -13,11 +13,17 @@ fn pid_namespace_are_valid() {
 
 #[test]
 fn orphaned_process_is_reaped() {
+    // TODO: Replace the tmpfs and the regular-file /dev/null with `--dev /dev` once it is
+    // implemented. sh needs /dev/null for `&`, but device files cannot be opened in binds (nodev).
     let output = run(&[
         "--unshare-pid",
+        "--tmpfs",
+        "/dev",
         "/bin/sh",
         "-c",
         r#"
+        : > /dev/null
+
         # The inner shell exits, leaving sleep to be adopted by init.
         orphan=$(/bin/sh -c '/bin/sleep 30 >/dev/null 2>&1 & echo $!')
         kill -KILL "$orphan" || exit 1
