@@ -104,9 +104,11 @@ fn enter_staging_root() -> Result<()> {
 
 fn setup_newroot(mounts: &[MountOperation]) -> Result<()> {
     let old_root = open_dir("/oldroot")?;
-    let new_root = open_dir("/newroot")?;
 
     for mount in mounts {
+        // Re-opened for each operation: once something is mounted on `/` of the new root (e.g.
+        // `--bind / /`), an fd opened earlier keeps referring to the directory underneath it.
+        let new_root = open_dir("/newroot")?;
         apply_mount(mount, old_root.as_fd(), new_root.as_fd())?;
     }
     Ok(())
