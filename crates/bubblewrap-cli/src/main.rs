@@ -119,7 +119,7 @@ fn mount_args_in_command_line_order(args: &Args, matches: &ArgMatches) -> Vec<Mo
         ("bind", &args.bind, false),
         ("ro_bind", &args.ro_bind, true),
     ] {
-        for (index, pair) in indices(id).step_by(2).zip(values.chunks_exact(2)) {
+        for (index, pair) in indices(id).step_by(2).zip(values.as_chunks::<2>().0) {
             let bind = MountArg::Bind {
                 source: pair[0].clone(),
                 dest: pair[1].clone(),

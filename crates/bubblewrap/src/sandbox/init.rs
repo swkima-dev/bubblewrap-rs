@@ -56,7 +56,6 @@ impl Sandbox {
             }
             Ok(ForkResult::Child) => {
                 execve(&program, &args, &env)?;
-                unsafe { _exit(EXIT_INTERNAL_FAILURE) }
             }
             Err(_) => unsafe {
                 _exit(EXIT_INTERNAL_FAILURE);
