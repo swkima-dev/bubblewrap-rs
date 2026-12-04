@@ -4,17 +4,11 @@ use crate::sandbox::Sandbox;
 use nix::libc::_exit;
 use nix::sched::{CloneFlags, unshare};
 use nix::sys::wait::waitpid;
+use nix::unistd::getuid;
 use nix::unistd::{ForkResult, fork, getgid};
-use nix::unistd::{getuid, write};
 
 impl Sandbox {
     pub fn intermediate(&self) -> ! {
-        write(
-            std::io::stdout(),
-            "I'm a new intermediate process\n".as_bytes(),
-        )
-        .ok();
-
         if !self.config.share_user
             && namespaces::user::apply_user_namespace(
                 &self.config.internal_uid.unwrap_or(getuid()),
@@ -33,20 +27,13 @@ impl Sandbox {
         }
 
         match unsafe { fork() } {
-            Ok(ForkResult::Parent { child, .. }) => {
-                write(
-                    std::io::stdout(),
-                    "Continuing execution in intermediate process\n".as_bytes(),
-                )
-                .ok();
-                match waitpid(child, None) {
-                    Ok(status) => {
-                        let exit_code = Self::waitstatus_to_exitcode(status);
-                        unsafe { _exit(exit_code) }
-                    }
-                    Err(_) => unsafe { _exit(EXIT_INTERNAL_FAILURE) },
+            Ok(ForkResult::Parent { child, .. }) => match waitpid(child, None) {
+                Ok(status) => {
+                    let exit_code = Self::waitstatus_to_exitcode(status);
+                    unsafe { _exit(exit_code) }
                 }
-            }
+                Err(_) => unsafe { _exit(EXIT_INTERNAL_FAILURE) },
+            },
 
             Ok(ForkResult::Child) => {
                 self.init();

@@ -179,7 +179,6 @@ fn main() -> ExitCode {
     let matches = Args::command().get_matches();
     let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     validate_perms(&matches).unwrap_or_else(|e| e.exit());
-    println!("{:#?}", args);
 
     let mut command = Command::new(args.command[0].clone());
     command.args(args.command[1..].to_vec());
