@@ -30,6 +30,13 @@ impl Sandbox {
 
         unshare(CloneFlags::CLONE_NEWNS)?;
 
+        let rest_of_namespace =
+            (CloneFlags::CLONE_NEWUTS | CloneFlags::CLONE_NEWIPC) & self.config.namespaces;
+
+        if !rest_of_namespace.is_empty() {
+            unshare(rest_of_namespace)?;
+        }
+
         mount::setup_mount(&self.config.mounts)?;
 
         // TODO: Drop capabilities before execve. Upstream bwrap drops all of them

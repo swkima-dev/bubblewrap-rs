@@ -31,6 +31,10 @@ struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     share_user: bool,
 
+    /// Create a new ipc namespace
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    unshare_ipc: bool,
+
     /// Create a new pid namespace
     #[arg(long, action = clap::ArgAction::SetTrue)]
     unshare_pid: bool,
@@ -38,6 +42,10 @@ struct Args {
     /// Create a new network namespace
     #[arg(long, action = clap::ArgAction::SetTrue)]
     unshare_net: bool,
+
+    /// Create a new uts namespace
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    unshare_uts: bool,
 
     // Use a custom user id in the sandbox
     #[arg(long, value_name = "UID")]
@@ -186,6 +194,14 @@ fn main() -> ExitCode {
 
     if args.share_user {
         command.share_user();
+    }
+
+    if args.unshare_ipc {
+        command.unshare_ipc();
+    }
+
+    if args.unshare_uts {
+        command.unshare_uts();
     }
 
     if args.unshare_pid {
