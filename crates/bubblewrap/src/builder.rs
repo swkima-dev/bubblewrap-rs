@@ -44,6 +44,16 @@ impl Command {
         self
     }
 
+    pub fn unshare_ipc(&mut self) -> &mut Self {
+        self.config.unshare_ipc();
+        self
+    }
+
+    pub fn unshare_uts(&mut self) -> &mut Self {
+        self.config.unshare_uts();
+        self
+    }
+
     pub fn bind(
         &mut self,
         source: impl AsRef<Path>,

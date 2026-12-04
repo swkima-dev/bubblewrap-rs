@@ -70,6 +70,14 @@ impl Config {
         self.namespaces.insert(CloneFlags::CLONE_NEWPID);
     }
 
+    pub fn unshare_ipc(&mut self) {
+        self.namespaces.insert(CloneFlags::CLONE_NEWIPC);
+    }
+
+    pub fn unshare_uts(&mut self) {
+        self.namespaces.insert(CloneFlags::CLONE_NEWUTS);
+    }
+
     pub(crate) fn add_mount(&mut self, operation: MountOperation) {
         self.mounts.push(operation);
     }
