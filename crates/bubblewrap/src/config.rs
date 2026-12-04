@@ -1,9 +1,26 @@
-use std::ffi::OsString;
+use std::{ffi::OsString, path::PathBuf};
 
 use nix::{
     sched::CloneFlags,
+    sys::stat::Mode,
     unistd::{Gid, Uid},
 };
+
+#[derive(Clone, Debug)]
+pub(crate) enum MountOperation {
+    Bind {
+        source: PathBuf,
+        dest: PathBuf,
+        read_only: bool,
+    },
+    Tmpfs {
+        dest: PathBuf,
+        mode: Mode,
+    },
+    Procfs {
+        dest: PathBuf,
+    },
+}
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -13,6 +30,7 @@ pub struct Config {
     pub(crate) internal_gid: Option<Gid>,
     pub(crate) share_user: bool,
     pub(crate) namespaces: CloneFlags,
+    pub(crate) mounts: Vec<MountOperation>,
 }
 
 impl Config {
@@ -27,6 +45,7 @@ impl Config {
             // This is because creating a new user namespace is the initial step for an unprivileged user to create a new namespace,
             // and due to PID namespace constraints—it must be applied at an intermediate process stage.
             namespaces: CloneFlags::empty().union(CloneFlags::CLONE_NEWUSER),
+            mounts: Vec::new(),
         }
     }
 
@@ -49,5 +68,9 @@ impl Config {
 
     pub fn unshare_pid(&mut self) {
         self.namespaces.insert(CloneFlags::CLONE_NEWPID);
+    }
+
+    pub(crate) fn add_mount(&mut self, operation: MountOperation) {
+        self.mounts.push(operation);
     }
 }

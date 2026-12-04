@@ -1,6 +1,6 @@
 mod common;
 
-use common::{describe, run};
+use common::{HOST_ROOT, describe, run};
 use std::process::Command;
 
 #[test]
@@ -37,8 +37,9 @@ fn nonexistent_program_fails_with_message() {
 fn user_namespace_setup_failure_is_reported() {
     let script = format!(
         r#"echo 0 > /proc/sys/user/max_user_namespaces || exit 100
-exec "{}" -- /bin/sh -c 'printf "COMMAND_%s\n" RAN'"#,
-        env!("CARGO_BIN_EXE_bubblewrap-cli")
+exec "{}" {} -- /bin/sh -c 'printf "COMMAND_%s\n" RAN'"#,
+        env!("CARGO_BIN_EXE_bubblewrap-cli"),
+        HOST_ROOT.join(" ")
     );
     let output = Command::new("unshare")
         .args(["--user", "--map-root-user", "/bin/sh", "-c", &script])

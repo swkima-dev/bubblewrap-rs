@@ -26,4 +26,6 @@ jobs:
     - name: Run tests
       run: cargo test --verbose
     - name: Run root-only tests
-      run: sudo -E env "PATH=$PATH" cargo test --verbose -- --ignored
+      run: cargo test --verbose -- --ignored
+      env:
+        CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo

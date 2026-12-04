@@ -1,11 +1,16 @@
 use std::{
     ffi::OsString,
     os::unix::process::ExitStatusExt,
+    path::PathBuf,
     process::{ExitCode, ExitStatus},
 };
 
 use bubblewrap::builder::Command;
-use clap::Parser;
+use clap::{
+    ArgMatches, CommandFactory, FromArgMatches, Parser,
+    error::{Error, ErrorKind},
+    parser::ValueSource,
+};
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None, trailing_var_arg = true)]
@@ -48,16 +53,25 @@ struct Args {
 
     /// Bind mount the host path SRC readonly on DEST
     #[arg(long, num_args = 2, value_names = ["SRC", "DEST"])]
-    ro_bind: Option<Vec<String>>,
+    ro_bind: Vec<PathBuf>,
 
     /// Mount new tmpfs on DEST. If the previous option was --perms, it sets
     /// the mode of the tmpfs. Otherwise, the tmpfs has mode 0755.
     #[arg(long, value_name = "DEST")]
-    tmpfs: Option<String>,
+    tmpfs: Vec<PathBuf>,
 
     /// Bind mount the host path SRC on DEST
     #[arg(long, num_args = 2, value_names = ["SRC", "DEST"])]
-    bind: Option<Vec<String>>,
+    bind: Vec<PathBuf>,
+
+    /// Mount new procfs on DEST
+    #[arg(long, value_name = "DEST")]
+    proc: Vec<PathBuf>,
+
+    /// Set permissions of the next argument (currently only --tmpfs) to
+    /// OCTAL, e.g. 0700
+    #[arg(long, value_name = "OCTAL", value_parser = parse_perms)]
+    perms: Vec<u32>,
 
     /// Create a directory at DEST. If the directory already exists, its
     /// permissions are unmodified, ignoring --perms (use --chmod if the
@@ -79,8 +93,84 @@ struct Args {
     command: Vec<OsString>,
 }
 
+enum MountArg {
+    Bind {
+        source: PathBuf,
+        dest: PathBuf,
+        read_only: bool,
+    },
+    Tmpfs(PathBuf),
+    Proc(PathBuf),
+    Perms(u32),
+}
+
+fn parse_perms(value: &str) -> Result<u32, String> {
+    u32::from_str_radix(value, 8)
+        .ok()
+        .filter(|perms| *perms <= 0o7777)
+        .ok_or_else(|| "--perms takes an octal argument <= 07777".to_string())
+}
+
+fn mount_args_in_command_line_order(args: &Args, matches: &ArgMatches) -> Vec<MountArg> {
+    let indices = |id: &str| matches.indices_of(id).into_iter().flatten();
+    let mut ordered: Vec<(usize, MountArg)> = Vec::new();
+
+    for (id, values, read_only) in [
+        ("bind", &args.bind, false),
+        ("ro_bind", &args.ro_bind, true),
+    ] {
+        for (index, pair) in indices(id).step_by(2).zip(values.as_chunks::<2>().0) {
+            let bind = MountArg::Bind {
+                source: pair[0].clone(),
+                dest: pair[1].clone(),
+                read_only,
+            };
+            ordered.push((index, bind));
+        }
+    }
+    for (index, dest) in indices("tmpfs").zip(&args.tmpfs) {
+        ordered.push((index, MountArg::Tmpfs(dest.clone())));
+    }
+    for (index, dest) in indices("proc").zip(&args.proc) {
+        ordered.push((index, MountArg::Proc(dest.clone())));
+    }
+    for (index, perms) in indices("perms").zip(&args.perms) {
+        ordered.push((index, MountArg::Perms(*perms)));
+    }
+
+    ordered.sort_by_key(|(index, _)| *index);
+    ordered.into_iter().map(|(_, arg)| arg).collect()
+}
+
+fn validate_perms(matches: &ArgMatches) -> Result<(), Error> {
+    for index in matches.indices_of("perms").into_iter().flatten() {
+        if next_arg_id(matches, index) != Some("tmpfs") {
+            return Err(Args::command().error(
+                ErrorKind::ArgumentConflict,
+                "--perms must be followed by an option that creates a file",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn next_arg_id(matches: &ArgMatches, index: usize) -> Option<&str> {
+    matches
+        .ids()
+        .map(|id| id.as_str())
+        .filter(|id| matches.value_source(id) == Some(ValueSource::CommandLine))
+        .filter_map(|id| {
+            let next = matches.indices_of(id)?.find(|&i| i > index)?;
+            Some((next, id))
+        })
+        .min_by_key(|(next, _)| *next)
+        .map(|(_, id)| id)
+}
+
 fn main() -> ExitCode {
-    let args = Args::parse();
+    let matches = Args::command().get_matches();
+    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    validate_perms(&matches).unwrap_or_else(|e| e.exit());
     println!("{:#?}", args);
 
     let mut command = Command::new(args.command[0].clone());
@@ -100,6 +190,29 @@ fn main() -> ExitCode {
 
     if args.unshare_pid {
         command.unshare_pid();
+    }
+
+    let mut perms = None;
+    for arg in mount_args_in_command_line_order(&args, &matches) {
+        match arg {
+            MountArg::Bind {
+                source,
+                dest,
+                read_only,
+            } => {
+                command.bind(source, dest, read_only);
+            }
+            MountArg::Tmpfs(dest) => {
+                match perms.take() {
+                    Some(perms) => command.tmpfs_with_perms(dest, perms),
+                    None => command.tmpfs(dest),
+                };
+            }
+            MountArg::Proc(dest) => {
+                command.proc(dest);
+            }
+            MountArg::Perms(value) => perms = Some(value),
+        }
     }
 
     let exit_status = command
